@@ -1,0 +1,96 @@
+package cl.guardiamatch
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.os.Bundle
+import android.graphics.Color
+import android.view.View
+import android.widget.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+
+class MainActivity : Activity() {
+    private val executor = Executors.newSingleThreadExecutor()
+    private lateinit var content: LinearLayout
+    private var page = "Guardias"
+    private var generation = 0
+    private var city = ""
+    private val base get() = getPreferences(0).getString("api", "http://10.0.2.2:8080")!!
+    override fun onCreate(state: Bundle?) { super.onCreate(state); page = state?.getString("page") ?: "Guardias"; screen() }
+    override fun onSaveInstanceState(out: Bundle) { out.putString("page", page); super.onSaveInstanceState(out) }
+    override fun onDestroy() { executor.shutdownNow(); super.onDestroy() }
+    private fun text(s: String, size: Float = 16f) = TextView(this).apply { text = s; textSize = size; setTextColor(Color.rgb(28,65,52)); setPadding(0,12,0,12) }
+    private fun button(s: String, action: () -> Unit) = Button(this).apply { text = s; setOnClickListener { action() } }
+    private fun layout() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24,16,24,16) }
+    private fun screen() {
+        generation++
+        val root = layout(); root.setBackgroundColor(Color.rgb(244,248,245))
+        root.setPadding(24,48,24,32)
+        root.addView(text("◈ GuardiaMatch",28f)); root.addView(text("Piloto Android · datos ficticios",12f))
+        val nav = LinearLayout(this)
+        listOf("Guardias","Vacantes","Procesos").forEach { p -> nav.addView(button(p) { page=p; screen() },LinearLayout.LayoutParams(0,64,1f)) }
+        root.addView(nav)
+        root.addView(button("Configurar conexión API") { connection() })
+        if(page=="Guardias") { val input=EditText(this); input.hint="Filtrar ciudad"; input.setText(city); root.addView(input); root.addView(button("Buscar") {city=input.text.toString();screen()}) }
+        if(page=="Vacantes") root.addView(button("＋ Publicar vacante") { newJob() })
+        content=layout()
+        root.addView(ScrollView(this).apply { addView(content) },LinearLayout.LayoutParams(-1,0,1f))
+        setContentView(root)
+        val target=when(page){"Guardias"->"guards";"Vacantes"->"jobs";else->"applications"}
+        request("/v1/$target") { raw -> render(JSONArray(raw)) }
+    }
+    private fun request(path:String, body:JSONObject?=null, done:(String)->Unit) {
+        val version=generation
+        content.removeAllViews(); content.addView(text("Conectando…"))
+        executor.execute {
+            try {
+                val connection=URL(base+path).openConnection() as HttpURLConnection
+                val response: String
+                try {
+                    connection.connectTimeout=7000; connection.readTimeout=7000
+                    if(body!=null){connection.requestMethod="POST";connection.doOutput=true;connection.setRequestProperty("Content-Type","application/json");connection.outputStream.use{it.write(body.toString().toByteArray())}}
+                    val code=connection.responseCode
+                    response=(if(code in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use{it.readText()} ?: ""
+                    if(code !in 200..299) throw Exception("HTTP $code: $response")
+                } finally { connection.disconnect() }
+                runOnUiThread { if(!isDestroyed && generation==version) { try {done(response)}catch(e:Exception){showError("Respuesta inválida del servidor")} } }
+            } catch(e:Exception){runOnUiThread{if(!isDestroyed && generation==version)showError(e.message?:"Sin conexión")}}
+        }
+    }
+    private fun showError(message:String){content.removeAllViews();content.addView(text("No se pudo completar la operación.\n$message"));content.addView(button("Reintentar"){screen()})}
+    private fun render(rows:JSONArray) {
+        content.removeAllViews();var count=0
+        for(i in 0 until rows.length()){
+            val r=rows.getJSONObject(i)
+            if(page=="Guardias" && !r.getString("city").contains(city,true))continue
+            count++
+            val card=layout();card.setBackgroundColor(Color.WHITE)
+            card.addView(text(r.optString("name",r.optString("title")),21f))
+            when(page){
+                "Guardias"->{card.addView(text("${r.getString("city")} · ${r.getInt("experience")} años · ${r.getString("shift")}"));card.addView(text("Acreditación pendiente. Perfil ficticio.",12f));card.addView(button("Ver perfil"){AlertDialog.Builder(this).setTitle(r.getString("name")).setMessage("Experiencia: ${r.getInt("experience")} años\nCiudad: ${r.getString("city")}\nTurno: ${r.getString("shift")}\n\nPerfil demo sin verificación real.").setPositiveButton("Cerrar",null).show()})}
+                "Vacantes"->{card.addView(text("${r.getString("city")} · ${r.getString("shift")}\n$ ${r.getInt("salary")} / mes"));card.addView(button("Postular con perfil demo"){chooseGuard(r.getLong("id"))})}
+                else->card.addView(text("${r.getString("title")}\n${r.getString("status")}"))
+            }
+            content.addView(card);content.addView(View(this),LinearLayout.LayoutParams(1,20))
+        }
+        if(count==0)content.addView(text("No hay resultados."))
+    }
+    private fun chooseGuard(job:Long){request("/v1/guards"){raw->val guards=JSONArray(raw);AlertDialog.Builder(this).setTitle("Selecciona identidad demo").setItems(Array(guards.length()){guards.getJSONObject(it).getString("name")}){_,i->request("/v1/applications",JSONObject().put("guard_id",guards.getJSONObject(i).getLong("id")).put("job_id",job)){page="Procesos";screen()}}.setOnCancelListener{screen()}.show()}}
+    private fun connection(){val input=EditText(this);input.setText(base);AlertDialog.Builder(this).setTitle("API de desarrollo").setView(input).setMessage("Emulador: http://10.0.2.2:8080\nUSB con adb reverse: http://127.0.0.1:8080").setPositiveButton("Guardar"){_,_->val value=input.text.toString().trim().trimEnd('/');if(value.startsWith("http://")||value.startsWith("https://")){getPreferences(0).edit().putString("api",value).apply();screen()}else Toast.makeText(this,"URL inválida",Toast.LENGTH_LONG).show()}.setNegativeButton("Cancelar",null).show()}
+    private fun newJob(){
+        val box=layout()
+        fun field(h:String)=EditText(this).apply{hint=h;box.addView(this)}
+        val title=field("Cargo");val location=field("Ciudad");val salary=field("Sueldo mensual CLP");salary.inputType=2
+        val shift=Spinner(this);shift.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Día","Noche"));box.addView(shift)
+        val dialog=AlertDialog.Builder(this).setTitle("Nueva vacante").setView(box).setPositiveButton("Publicar",null).setNegativeButton("Cancelar",null).create()
+        dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+            val amount=salary.text.toString().toIntOrNull()
+            if(title.text.isBlank()||location.text.isBlank()||amount==null||amount<=0){Toast.makeText(this,"Completa los campos con un sueldo válido",Toast.LENGTH_LONG).show();return@setOnClickListener}
+            dialog.dismiss()
+            request("/v1/jobs",JSONObject().put("title",title.text.toString()).put("city",location.text.toString()).put("salary",amount).put("shift",shift.selectedItem.toString())){screen()}
+        }};dialog.show()
+    }
+}
