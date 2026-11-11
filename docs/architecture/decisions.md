@@ -48,3 +48,8 @@ Pendientes: trazas estructuradas sin PII, métricas, límites HTTP completos, ba
 4. Invitaciones y máquina de estados con auditoría.
 5. Documentos privados y autorización de acceso.
 6. Outbox y notificaciones; app iOS sobre contrato estabilizado.
+
+## Consultas y crecimiento
+Índices por company_id/job_id soportan la consulta de procesos por propietario; sesiones por usuario y vencimiento permiten revocación masiva y limpieza futura. El índice UNIQUE(guard_id,job_id) cubre consultas por guardia.
+Los listados actuales no están paginados: no habilitar captación masiva sin cursores y límites. El filtro de ciudad actual en Android es local; el servidor debe asumir búsqueda cuando el volumen lo requiera.
+No ejecutar limpieza masiva de sesiones en cada login. Añadir un trabajo periódico con lotes acotados.
