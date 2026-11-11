@@ -3,10 +3,10 @@ Primera iteración Android nativa en Kotlin + API Rust/Axum + PostgreSQL.
 Repositorio independiente del prototipo web.
 
 ## Alcance
-- Android: lista y filtro de guardias, perfil, vacantes, publicación y postulación con identidad demo, consulta de procesos.
+- Android: lista y filtro de guardias, perfil, vacantes, publicación y postulación con cuenta autenticada, consulta de procesos.
 - Rust: API JSON versionada, validación de entradas, migraciones automáticas y persistencia PostgreSQL.
-- Solo desarrollo local: no hay autenticación ni autorización; las identidades son ficticias y seleccionables. No exponer la API a Internet.
-- Pendientes: registro/login y roles, invitaciones, revisión documental, estados de contratación, notificaciones, pruebas instrumentadas y aplicación iOS.
+- Desarrollo local con registro, login y roles empresa/guardia. Contraseñas con Argon2id y sesiones aleatorias con hash SHA-256 en PostgreSQL, expiración de siete días y revocación al salir. Android conserva el token solo en memoria: cerrar el proceso exige iniciar sesión nuevamente. No exponer a Internet hasta implementar HTTPS, límites de intentos y verificación de correo.
+- Pendientes: verificación de correo, recuperación de contraseña, invitaciones, revisión documental, estados de contratación, notificaciones, pruebas instrumentadas y aplicación iOS.
 
 ## Ejecutar backend
 Requisitos: Rust estable, Docker Compose.
@@ -36,9 +36,24 @@ No hay WebView ni framework híbrido: interfaz Android Views escrita en Kotlin.
 - GET /v1/jobs
 - POST /v1/jobs: {"title":"Guardia","city":"Calama","shift":"Día","salary":800000}
 - GET /v1/applications
-- POST /v1/applications: {"guard_id":1,"job_id":1}
+- POST /v1/applications: {"job_id":1}
 Postulaciones duplicadas: 409. Referencias inexistentes o vacantes inválidas: 400.
 
 ## iOS
 La futura app será Swift/SwiftUI y consumirá la misma API HTTP JSON.
 No se ha implementado iOS en esta entrega. Base de datos y reglas del servidor serán compartidas; interfaz y almacenamiento de credenciales serán nativos en cada plataforma.
+
+## Autenticación
+POST /v1/auth/register: email, password (12–128 bytes), role (company/guard), name, city.
+POST /v1/auth/login: email, password.
+Ambos devuelven token, role y user_id. Enviar Authorization: Bearer TOKEN en todas las rutas /v1 salvo registro y login.
+POST /v1/auth/logout revoca la sesión actual.
+Solo empresas publican; solo guardias postulan. El servidor obtiene la identidad desde la sesión.
+Los procesos se filtran por guardia postulante o empresa propietaria de la vacante.
+Las filas demo antiguas quedan sin propietario; no son cuentas para iniciar sesión.
+
+## Verificación
+`cargo test --manifest-path backend/Cargo.toml`
+Con la API activa: `python scripts/smoke.py`.
+El smoke crea cuentas/vacantes de prueba y valida aislamiento, permisos, duplicados y cierre de sesión.
+APK compilado; pendiente prueba en emulador/dispositivo.
