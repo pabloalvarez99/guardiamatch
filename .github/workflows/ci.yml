@@ -1,0 +1,55 @@
+name: Validate
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: guardiamatch
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: guardiamatch
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U guardiamatch"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://guardiamatch:ci-only@localhost:5432/guardiamatch
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --manifest-path backend/Cargo.toml --check
+      - run: cargo clippy --locked --manifest-path backend/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test --locked --manifest-path backend/Cargo.toml
+      - name: Integration
+        run: |
+          cargo build --locked --manifest-path backend/Cargo.toml
+          backend/target/debug/guardiamatch-api > /tmp/api.log 2>&1 &
+          API_PID=$!
+          trap 'kill "$API_PID" || true' EXIT
+          for attempt in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8080/ready && break
+            sleep 1
+          done
+          python scripts/smoke.py
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - run: ./gradlew assembleDebug
+        working-directory: android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guardiamatch-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk

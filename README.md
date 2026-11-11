@@ -57,3 +57,12 @@ Las filas demo antiguas quedan sin propietario; no son cuentas para iniciar sesi
 Con la API activa: `python scripts/smoke.py`.
 El smoke crea cuentas/vacantes de prueba y valida aislamiento, permisos, duplicados y cierre de sesión.
 APK compilado; pendiente prueba en emulador/dispositivo.
+
+## Arquitectura y CI
+- [Decisiones y evolución](docs/architecture/decisions.md).
+- [Contrato OpenAPI](docs/openapi.json), compatible con clientes Android/iOS.
+- Servidor: main configura recursos; lib construye rutas; auth/recruitment separan responsabilidades.
+- Android: ApiClient centraliza transporte y errores sin retener Activity ni credenciales.
+- /health comprueba vida; /ready comprueba DB. BIND_ADDR opcional; por defecto solo loopback.
+- Límite JSON 16 KiB y máximo cuatro tareas Argon2 simultáneas por proceso. Esto NO sustituye límites por usuario/IP.
+- GitHub Actions compila APK y ejecuta formato, clippy, pruebas Rust e integración PostgreSQL.

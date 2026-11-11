@@ -8,11 +8,12 @@ import android.view.View
 import android.widget.*
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
+import cl.guardiamatch.data.ApiClient
+import cl.guardiamatch.data.ApiException
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
+    private val api = ApiClient()
     private val executor = Executors.newSingleThreadExecutor()
     private lateinit var content: LinearLayout
     private var page = "Guardias"
@@ -53,20 +54,16 @@ class MainActivity : Activity() {
         content.removeAllViews(); content.addView(text("Conectando…"))
         executor.execute {
             try {
-                val connection=URL(endpoint+path).openConnection() as HttpURLConnection
-                val response: String
-                try {
-                    connection.instanceFollowRedirects=false
-                    requestToken?.let { connection.setRequestProperty("Authorization","Bearer $it") }
-                    connection.connectTimeout=7000; connection.readTimeout=7000
-                    if(body!=null){connection.requestMethod="POST";connection.doOutput=true;connection.setRequestProperty("Content-Type","application/json");connection.outputStream.use{it.write(body.toString().toByteArray())}}
-                    val code=connection.responseCode
-                    response=(if(code in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use{it.readText()} ?: ""
-                    if(code==401 && requestToken!=null) {runOnUiThread {if(generation==version){token=null;screen()}};return@execute}
-                    if(code !in 200..299) throw Exception("HTTP $code: $response")
-                } finally { connection.disconnect() }
+                val response = api.execute(endpoint,path,requestToken,body)
                 runOnUiThread { if(!isDestroyed && generation==version) { try {done(response)}catch(e:Exception){showError("Respuesta inválida del servidor")} } }
-            } catch(e:Exception){runOnUiThread{if(!isDestroyed && generation==version)showError(e.message?:"Sin conexión")}}
+            } catch(e:Exception) {
+                runOnUiThread {
+                    if(!isDestroyed && generation==version) {
+                        if(e is ApiException && e.status==401 && requestToken!=null) {token=null;screen()}
+                        else showError(e.message?:"Sin conexión")
+                    }
+                }
+            }
         }
     }
     private fun showError(message:String){content.removeAllViews();content.addView(text("No se pudo completar la operación.\n$message"));content.addView(button("Reintentar"){screen()})}

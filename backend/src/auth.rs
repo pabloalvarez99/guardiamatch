@@ -5,6 +5,16 @@ use argon2::{
 };
 use rand::RngCore;
 use sha2::{Digest, Sha256};
+// Bound memory-heavy Argon2 work independently of Tokio's blocking thread pool.
+static PASSWORD_WORK: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+fn password_permit() -> std::result::Result<tokio::sync::SemaphorePermit<'static>, Failure> {
+    PASSWORD_WORK.try_acquire().map_err(|_| {
+        (
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(json!({"error":"Demasiados intentos simultáneos; vuelve a intentar"})),
+        )
+    })
+}
 type Failure = (StatusCode, Json<Value>);
 pub fn denied() -> Failure {
     (
@@ -79,7 +89,9 @@ pub async fn register(State(db): State<PgPool>, Json(r): Json<Registration>) -> 
             Json(json!({"error":"Completa los campos; contraseña de 12 a 128 caracteres"})),
         ));
     }
+    let permit = password_permit()?;
     let hash = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
         Argon2::default()
             .hash_password(r.password.as_bytes(), &SaltString::generate(&mut OsRng))
             .map(|h| h.to_string())
@@ -124,7 +136,9 @@ pub async fn login(State(db): State<PgPool>, Json(c): Json<Credentials>) -> Resu
         .map_err(error)?
         .ok_or_else(unauthorized)?;
     let hash: String = row.get("password_hash");
+    let permit = password_permit()?;
     let ok = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
         PasswordHash::new(&hash)
             .map(|h| {
                 Argon2::default()
