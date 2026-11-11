@@ -10,6 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import cl.guardiamatch.data.ApiClient
 import cl.guardiamatch.data.ApiException
+import cl.guardiamatch.data.SessionStore
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -22,11 +23,11 @@ class MainActivity : Activity() {
     private var after = 0L
     private var shiftFilter = ""
     private var availableOnly = false
-    private var token: String? = null
-    private var role = ""
+    private val token get() = SessionStore.token
+    private val role get() = SessionStore.role
     private val base get() = getPreferences(0).getString("api", "http://10.0.2.2:8080")!!
-    override fun onCreate(state: Bundle?) { super.onCreate(state); page = state?.getString("page") ?: "Guardias"; screen() }
-    override fun onSaveInstanceState(out: Bundle) { out.putString("page", page); super.onSaveInstanceState(out) }
+    override fun onCreate(state: Bundle?) { super.onCreate(state); page = state?.getString("page") ?: "Guardias"; city=state?.getString("city") ?: ""; after=state?.getLong("after") ?: 0L; shiftFilter=state?.getString("shift") ?: ""; availableOnly=state?.getBoolean("available") ?: false; screen() }
+    override fun onSaveInstanceState(out: Bundle) { out.putString("page", page); out.putString("city",city); out.putLong("after",after); out.putString("shift",shiftFilter); out.putBoolean("available",availableOnly); super.onSaveInstanceState(out) }
     override fun onDestroy() { executor.shutdownNow(); super.onDestroy() }
     private fun text(s: String, size: Float = 16f) = TextView(this).apply { text = s; textSize = size; setTextColor(Color.rgb(28,65,52)); setPadding(0,12,0,12) }
     private fun button(s: String, action: () -> Unit) = Button(this).apply { text = s; setOnClickListener { action() } }
@@ -41,7 +42,7 @@ class MainActivity : Activity() {
         listOf("Guardias","Vacantes","Procesos").forEach { p -> nav.addView(button(p) { page=p; after=0; screen() },LinearLayout.LayoutParams(0,64,1f)) }
         root.addView(nav)
         if(role=="guard") root.addView(button("Mi perfil"){editProfile()})
-        root.addView(button("Cerrar sesión") { request("/v1/auth/logout",JSONObject()) { token=null; screen() } })
+        root.addView(button("Cerrar sesión") { request("/v1/auth/logout",JSONObject()) { SessionStore.clear(); screen() } })
         root.addView(button("Configurar conexión API") { connection() })
         if(page=="Guardias" || page=="Vacantes") { val input=EditText(this); input.hint="Filtrar ciudad"; input.setText(city); root.addView(input); root.addView(button("Buscar") {city=input.text.toString();after=0;screen()}) }
         if(page=="Guardias" || page=="Vacantes") {
@@ -72,7 +73,7 @@ class MainActivity : Activity() {
             } catch(e:Exception) {
                 runOnUiThread {
                     if(!isDestroyed && generation==version) {
-                        if(e is ApiException && e.status==401 && requestToken!=null) {token=null;screen()}
+                        if(e is ApiException && e.status==401 && requestToken!=null) {SessionStore.clear();screen()}
                         else showError(e.message?:"Sin conexión")
                     }
                 }
@@ -153,7 +154,7 @@ class MainActivity : Activity() {
             val body=JSONObject().put("email",email.text.toString()).put("password",password.text.toString())
             if(register)body.put("name",name!!.text.toString()).put("city",location!!.text.toString()).put("role",if(roles.selectedItemPosition==0)"guard" else "company")
             request(if(register) "/v1/auth/register" else "/v1/auth/login",body){raw->
-                val result=JSONObject(raw);token=result.getString("token");role=result.getString("role");page="Vacantes";after=0;screen()
+                val result=JSONObject(raw);SessionStore.establish(result.getString("token"),result.getString("role"));page="Vacantes";after=0;screen()
             }
         })
         root.addView(button(if(register) "Ya tengo cuenta" else "Crear cuenta") {generation++;loginScreen(!register)})
@@ -161,7 +162,7 @@ class MainActivity : Activity() {
         content=layout();root.addView(content)
         setContentView(ScrollView(this).apply{addView(root)})
     }
-    private fun connection(){val input=EditText(this);input.setText(base);AlertDialog.Builder(this).setTitle("API de desarrollo").setView(input).setMessage("Emulador: http://10.0.2.2:8080\nUSB con adb reverse: http://127.0.0.1:8080").setPositiveButton("Guardar"){_,_->val value=input.text.toString().trim().trimEnd('/');if(value.startsWith("http://")||value.startsWith("https://")){token=null;getPreferences(0).edit().putString("api",value).apply();screen()}else Toast.makeText(this,"URL inválida",Toast.LENGTH_LONG).show()}.setNegativeButton("Cancelar",null).show()}
+    private fun connection(){val input=EditText(this);input.setText(base);AlertDialog.Builder(this).setTitle("API de desarrollo").setView(input).setMessage("Emulador: http://10.0.2.2:8080\nUSB con adb reverse: http://127.0.0.1:8080").setPositiveButton("Guardar"){_,_->val value=input.text.toString().trim().trimEnd('/');if(value.startsWith("http://")||value.startsWith("https://")){SessionStore.clear();getPreferences(0).edit().putString("api",value).apply();screen()}else Toast.makeText(this,"URL inválida",Toast.LENGTH_LONG).show()}.setNegativeButton("Cancelar",null).show()}
     private fun newJob(){
         val box=layout()
         fun field(h:String)=EditText(this).apply{hint=h;box.addView(this)}

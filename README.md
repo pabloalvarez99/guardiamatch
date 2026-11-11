@@ -5,7 +5,7 @@ Repositorio independiente del prototipo web.
 ## Alcance
 - Android: lista y filtro de guardias, perfil, vacantes, publicación y postulación con cuenta autenticada, consulta de procesos.
 - Rust: API JSON versionada, validación de entradas, migraciones automáticas y persistencia PostgreSQL.
-- Desarrollo local con registro, login y roles empresa/guardia. Contraseñas con Argon2id y sesiones aleatorias con hash SHA-256 en PostgreSQL, expiración de siete días y revocación al salir. Android conserva el token solo en memoria: cerrar el proceso exige iniciar sesión nuevamente. No exponer a Internet hasta implementar HTTPS, límites de intentos y verificación de correo.
+- Desarrollo local con registro, login y roles empresa/guardia. Contraseñas con Argon2id y sesiones aleatorias con hash SHA-256 en PostgreSQL, expiración de siete días y revocación al salir. Android conserva el token solo en memoria del proceso: rotar la pantalla mantiene la sesión; cerrar el proceso exige iniciar sesión nuevamente. No exponer a Internet hasta implementar HTTPS, límites de intentos y verificación de correo.
 - Pendientes: verificación de correo, recuperación de contraseña, invitaciones, revisión documental, estados de contratación, notificaciones, pruebas instrumentadas y aplicación iOS.
 
 ## Ejecutar backend
