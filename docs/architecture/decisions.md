@@ -51,5 +51,13 @@ Pendientes: trazas estructuradas sin PII, métricas, límites HTTP completos, ba
 
 ## Consultas y crecimiento
 Índices por company_id/job_id soportan la consulta de procesos por propietario; sesiones por usuario y vencimiento permiten revocación masiva y limpieza futura. El índice UNIQUE(guard_id,job_id) cubre consultas por guardia.
-Los listados actuales no están paginados: no habilitar captación masiva sin cursores y límites. El filtro de ciudad actual en Android es local; el servidor debe asumir búsqueda cuando el volumen lo requiera.
+Los listados usan cursores por id ascendente, 20 filas por defecto y máximo 100. Ciudad y turno se filtran en servidor; disponibilidad se aplica a guardias. Android permite avanzar y volver al inicio. El cursor no promete una instantánea: cambios de disponibilidad pueden alterar resultados entre páginas.
 No ejecutar limpieza masiva de sesiones en cada login. Añadir un trabajo periódico con lotes acotados.
+
+
+## 007 — Perfil y flujo inicial
+Estado: implementado.
+Perfil propio actualizado junto con identidad básica en una transacción. Datos documentales aún no se verifican.
+Transiciones iniciales: Interés confirmado -> Entrevista -> Documentación, rechazo por empresa o retiro por guardia. No se expone estado Contratado.
+Control de concurrencia: bloqueo de fila + version esperada. Actualización y evento de auditoría se confirman juntos; la identidad del actor proviene de la sesión, nunca del cuerpo.
+GET procesos permanece restringido por propietario. El endpoint de transición devuelve 404 tanto para procesos inexistentes como ajenos.

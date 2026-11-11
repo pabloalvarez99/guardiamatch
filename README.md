@@ -66,3 +66,13 @@ APK compilado; pendiente prueba en emulador/dispositivo.
 - /health comprueba vida; /ready comprueba DB. BIND_ADDR opcional; por defecto solo loopback.
 - Límite JSON 16 KiB y máximo cuatro tareas Argon2 simultáneas por proceso. Esto NO sustituye límites por usuario/IP.
 - GitHub Actions compila APK y ejecuta formato, clippy, pruebas Rust e integración PostgreSQL.
+
+
+## Perfil, búsqueda y seguimiento
+- GET/POST /v1/profile: el guardia lee/edita solo su perfil; campos desconocidos rechazados.
+- GET /v1/guards y /v1/jobs: city (subcadena literal), shift, after y limit (1–100, por defecto 20). Guardias también available=true/false.
+- GET /v1/applications: after y limit; siempre restringido a participantes.
+- Orden ascendente por id; usar el último id como after para continuar.
+- POST /v1/applications/{id}/status: status y version esperada. Empresas avanzan a Entrevista/Documentación o Rechazada; guardias pueden retirar. Estados terminales no se reabren.
+- Cada transición se bloquea y audita en la misma transacción. Una versión antigua devuelve 409.
+- Este flujo no certifica contratación ni firma de contratos.

@@ -268,7 +268,57 @@
           "500": {
             "description": "Error interno"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "shift",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "",
+                "Día",
+                "Noche"
+              ]
+            }
+          },
+          {
+            "name": "available",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "description": "Orden ascendente por id. Para siguiente página enviar after=último id. Página vacía indica fin."
       }
     },
     "/v1/jobs": {
@@ -309,7 +359,50 @@
           "500": {
             "description": "Error interno"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "shift",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "",
+                "Día",
+                "Noche"
+              ]
+            }
+          }
+        ],
+        "description": "Orden ascendente por id. Para siguiente página enviar after=último id. Página vacía indica fin."
       },
       "post": {
         "operationId": "post_v1_jobs",
@@ -396,7 +489,30 @@
           "500": {
             "description": "Error interno"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "description": "Orden ascendente por id. Para siguiente página enviar after=último id. Página vacía indica fin."
       },
       "post": {
         "operationId": "post_v1_applications",
@@ -441,6 +557,147 @@
                 "$ref": "#/components/schemas/ApplicationInput"
               }
             }
+          }
+        }
+      }
+    },
+    "/v1/profile": {
+      "get": {
+        "operationId": "get_profile",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Solo guardias"
+          }
+        }
+      },
+      "post": {
+        "operationId": "update_profile",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Campos inválidos"
+          },
+          "403": {
+            "description": "Solo guardias"
+          },
+          "422": {
+            "description": "Campos desconocidos o tipos inválidos"
+          }
+        }
+      }
+    },
+    "/v1/applications/{id}/status": {
+      "post": {
+        "operationId": "transition_application",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status",
+                  "version"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "Entrevista",
+                      "Documentación",
+                      "Rechazada",
+                      "Retirada"
+                    ]
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Actualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "version"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Transición inválida"
+          },
+          "404": {
+            "description": "Inexistente o ajeno"
+          },
+          "409": {
+            "description": "Versión desactualizada"
           }
         }
       }
@@ -617,6 +874,9 @@
           },
           "experience": {
             "type": "integer"
+          },
+          "available": {
+            "type": "boolean"
           }
         }
       },
@@ -659,7 +919,8 @@
           "id",
           "name",
           "title",
-          "status"
+          "status",
+          "version"
         ],
         "properties": {
           "id": {
@@ -674,6 +935,80 @@
           },
           "status": {
             "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ProfileInput": {
+        "type": "object",
+        "required": [
+          "name",
+          "city",
+          "shift",
+          "experience",
+          "available",
+          "bio"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "shift": {
+            "type": "string"
+          },
+          "experience": {
+            "type": "integer"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "bio": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "additionalProperties": false
+      },
+      "Profile": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "city",
+          "shift",
+          "experience",
+          "available",
+          "bio"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "shift": {
+            "type": "string"
+          },
+          "experience": {
+            "type": "integer"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "bio": {
+            "type": "string",
+            "maxLength": 2000
           }
         }
       }

@@ -1,5 +1,7 @@
 mod auth;
+mod profile;
 mod recruitment;
+mod workflow;
 use axum::{
     extract::State,
     http::{HeaderMap, StatusCode},
@@ -39,6 +41,14 @@ pub fn router(db: PgPool) -> Router {
         .route("/v1/auth/register", axum::routing::post(auth::register))
         .route("/v1/auth/login", axum::routing::post(auth::login))
         .route("/v1/auth/logout", axum::routing::post(auth::logout))
+        .route(
+            "/v1/profile",
+            get(profile::get_profile).post(profile::update_profile),
+        )
+        .route(
+            "/v1/applications/{id}/status",
+            axum::routing::post(workflow::transition),
+        )
         .route("/v1/guards", get(recruitment::guards))
         .route(
             "/v1/jobs",

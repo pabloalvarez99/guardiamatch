@@ -19,6 +19,9 @@ class MainActivity : Activity() {
     private var page = "Guardias"
     private var generation = 0
     private var city = ""
+    private var after = 0L
+    private var shiftFilter = ""
+    private var availableOnly = false
     private var token: String? = null
     private var role = ""
     private val base get() = getPreferences(0).getString("api", "http://10.0.2.2:8080")!!
@@ -35,17 +38,27 @@ class MainActivity : Activity() {
         root.setPadding(24,48,24,32)
         root.addView(text("◈ GuardiaMatch",28f)); root.addView(text("Piloto Android · cuenta $role",12f))
         val nav = LinearLayout(this)
-        listOf("Guardias","Vacantes","Procesos").forEach { p -> nav.addView(button(p) { page=p; screen() },LinearLayout.LayoutParams(0,64,1f)) }
+        listOf("Guardias","Vacantes","Procesos").forEach { p -> nav.addView(button(p) { page=p; after=0; screen() },LinearLayout.LayoutParams(0,64,1f)) }
         root.addView(nav)
+        if(role=="guard") root.addView(button("Mi perfil"){editProfile()})
         root.addView(button("Cerrar sesión") { request("/v1/auth/logout",JSONObject()) { token=null; screen() } })
         root.addView(button("Configurar conexión API") { connection() })
-        if(page=="Guardias") { val input=EditText(this); input.hint="Filtrar ciudad"; input.setText(city); root.addView(input); root.addView(button("Buscar") {city=input.text.toString();screen()}) }
+        if(page=="Guardias" || page=="Vacantes") { val input=EditText(this); input.hint="Filtrar ciudad"; input.setText(city); root.addView(input); root.addView(button("Buscar") {city=input.text.toString();after=0;screen()}) }
+        if(page=="Guardias" || page=="Vacantes") {
+            val shift=Spinner(this)
+            shift.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Todos los turnos","Día","Noche"))
+            shift.setSelection(listOf("","Día","Noche").indexOf(shiftFilter).coerceAtLeast(0))
+            root.addView(shift)
+            val available=CheckBox(this).apply {text="Solo disponibles";isChecked=availableOnly}
+            if(page=="Guardias") root.addView(available)
+            root.addView(button("Aplicar filtros"){shiftFilter=if(shift.selectedItemPosition==0)"" else shift.selectedItem.toString();availableOnly=available.isChecked;after=0;screen()})
+        }
         if(page=="Vacantes" && role=="company") root.addView(button("＋ Publicar vacante") { newJob() })
         content=layout()
         root.addView(ScrollView(this).apply { addView(content) },LinearLayout.LayoutParams(-1,0,1f))
         setContentView(root)
         val target=when(page){"Guardias"->"guards";"Vacantes"->"jobs";else->"applications"}
-        request("/v1/$target") { raw -> render(JSONArray(raw)) }
+        request("/v1/$target?after=$after&limit=20"+(if(page!="Procesos") "&city="+java.net.URLEncoder.encode(city,"UTF-8")+"&shift="+java.net.URLEncoder.encode(shiftFilter,"UTF-8") else "")+(if(page=="Guardias" && availableOnly)"&available=true" else "")) { raw -> render(JSONArray(raw)) }
     }
     private fun request(path:String, body:JSONObject?=null, done:(String)->Unit) {
         val version=generation
@@ -71,18 +84,58 @@ class MainActivity : Activity() {
         content.removeAllViews();var count=0
         for(i in 0 until rows.length()){
             val r=rows.getJSONObject(i)
-            if(page=="Guardias" && !r.getString("city").contains(city,true))continue
             count++
             val card=layout();card.setBackgroundColor(Color.WHITE)
             card.addView(text(r.optString("name",r.optString("title")),21f))
             when(page){
                 "Guardias"->{card.addView(text("${r.getString("city")} · ${r.getInt("experience")} años · ${r.getString("shift")}"));card.addView(text("Acreditación pendiente. Sin revisión documental.",12f));card.addView(button("Ver perfil"){AlertDialog.Builder(this).setTitle(r.getString("name")).setMessage("Experiencia: ${r.getInt("experience")} años\nCiudad: ${r.getString("city")}\nTurno: ${r.getString("shift")}\n\nPerfil sin verificación documental.").setPositiveButton("Cerrar",null).show()})}
-                "Vacantes"->{card.addView(text("${r.getString("city")} · ${r.getString("shift")}\n$ ${r.getInt("salary")} / mes"));if(role=="guard") card.addView(button("Postular"){request("/v1/applications",JSONObject().put("job_id",r.getLong("id"))){page="Procesos";screen()}})}
-                else->card.addView(text("${r.getString("title")}\n${r.getString("status")}"))
+                "Vacantes"->{card.addView(text("${r.getString("city")} · ${r.getString("shift")}\n$ ${r.getInt("salary")} / mes"));if(role=="guard") card.addView(button("Postular"){request("/v1/applications",JSONObject().put("job_id",r.getLong("id"))){page="Procesos";after=0;screen()}})}
+                else->{
+                    card.addView(text("${r.getString("title")}\n${r.getString("status")}"))
+                    val status=r.getString("status")
+                    val options=if(role=="guard") {
+                        if(status in listOf("Interés confirmado","Entrevista","Documentación")) listOf("Retirada") else emptyList()
+                    } else when(status) {
+                        "Interés confirmado"->listOf("Entrevista","Rechazada")
+                        "Entrevista"->listOf("Documentación","Rechazada")
+                        "Documentación"->listOf("Rechazada")
+                        else->emptyList()
+                    }
+                    if(options.isNotEmpty())card.addView(button("Actualizar proceso"){
+                        AlertDialog.Builder(this).setTitle("Siguiente etapa").setItems(options.toTypedArray()){_,i->
+                            AlertDialog.Builder(this).setMessage("¿Cambiar el proceso a ${options[i]}?").setNegativeButton("Cancelar",null).setPositiveButton("Confirmar"){_,_->
+                                request("/v1/applications/${r.getLong("id")}/status",JSONObject().put("status",options[i]).put("version",r.getInt("version"))){screen()}
+                            }.show()
+                        }.show()
+                    })
+                }
             }
             content.addView(card);content.addView(View(this),LinearLayout.LayoutParams(1,20))
         }
         if(count==0)content.addView(text("No hay resultados."))
+        if(after>0)content.addView(button("Volver al inicio"){after=0;screen()})
+        if(rows.length()==20)content.addView(button("Siguiente página"){after=rows.getJSONObject(rows.length()-1).getLong("id");screen()})
+    }
+    private fun editProfile() {
+        request("/v1/profile") { raw ->
+            val profile=JSONObject(raw)
+            val box=layout()
+            fun field(label:String,value:String)=EditText(this).apply{hint=label;setText(value);box.addView(this)}
+            val name=field("Nombre",profile.getString("name"))
+            val location=field("Ciudad",profile.getString("city"))
+            val experience=field("Años de experiencia",profile.getInt("experience").toString()).apply{inputType=2}
+            val bio=field("Descripción profesional",profile.getString("bio"))
+            val shift=Spinner(this);shift.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Día","Noche"));shift.setSelection(if(profile.getString("shift")=="Noche")1 else 0);box.addView(shift)
+            val available=CheckBox(this).apply{text="Disponible para trabajar";isChecked=profile.getBoolean("available")};box.addView(available)
+            val dialog=AlertDialog.Builder(this).setTitle("Mi perfil profesional").setView(ScrollView(this).apply{addView(box)}).setPositiveButton("Guardar",null).setNegativeButton("Cancelar"){_,_->screen()}.setOnCancelListener{screen()}.create()
+            dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                val years=experience.text.toString().toIntOrNull()
+                if(name.text.isBlank()||location.text.isBlank()||years==null||years !in 0..70){Toast.makeText(this,"Revisa los campos y años de experiencia",Toast.LENGTH_LONG).show();return@setOnClickListener}
+                dialog.dismiss()
+                request("/v1/profile",JSONObject().put("name",name.text.toString()).put("city",location.text.toString()).put("experience",years).put("bio",bio.text.toString()).put("shift",shift.selectedItem.toString()).put("available",available.isChecked)){screen()}
+            }}
+            dialog.show()
+        }
     }
     private fun loginScreen(register:Boolean=false) {
         val root=layout()
@@ -100,7 +153,7 @@ class MainActivity : Activity() {
             val body=JSONObject().put("email",email.text.toString()).put("password",password.text.toString())
             if(register)body.put("name",name!!.text.toString()).put("city",location!!.text.toString()).put("role",if(roles.selectedItemPosition==0)"guard" else "company")
             request(if(register) "/v1/auth/register" else "/v1/auth/login",body){raw->
-                val result=JSONObject(raw);token=result.getString("token");role=result.getString("role");page="Vacantes";screen()
+                val result=JSONObject(raw);token=result.getString("token");role=result.getString("role");page="Vacantes";after=0;screen()
             }
         })
         root.addView(button(if(register) "Ya tengo cuenta" else "Crear cuenta") {generation++;loginScreen(!register)})
